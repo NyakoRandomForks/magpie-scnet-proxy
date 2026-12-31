@@ -151,6 +151,39 @@ test("loader：access 是 sk- 直接透传 baseURL/apiKey", async () => {
   assert.equal(got.apiKey, "sk-direct");
 });
 
+test("账号密码登录：authorize 返回 oauth 的 callback 形状，callback 里完成登录", async () => {
+  const handlers = {
+    ...baseRoutes,
+    "/ac/api/auth/loginDesktopClient.action": () =>
+      json({ code: "0", data: { "X-Jwt-Access-Token": fakeJwt(FUTURE), id: 42 } }),
+  };
+  const plugin = await ScnetProxyPlugin({}, { fetch: route(handlers) });
+  const method = plugin.auth.methods.find((m) => m.label.includes("账号 + 密码"));
+  const started = await method.authorize({ username: "actdly63ba", password: "pw" });
+  assert.equal(typeof started.callback, "function");
+  assert.equal(started.method, "auto");
+  assert.equal(started.type, undefined);
+  const out = await started.callback();
+  assert.equal(out.type, "success");
+  assert.equal(out.access, "sk-made");
+  assert.equal(out.refresh, "");
+  assert.equal(out.metadata.username, "actdly63ba");
+  assert.ok(out.metadata.passwordCipher);
+});
+
+test("账号密码登录：上游拒绝时 callback 返回 failed 和原因", async () => {
+  const handlers = {
+    ...baseRoutes,
+    "/ac/api/auth/loginDesktopClient.action": () => json({ code: "1014", msg: "用户名或密码错误" }),
+  };
+  const plugin = await ScnetProxyPlugin({}, { fetch: route(handlers) });
+  const method = plugin.auth.methods.find((m) => m.label.includes("账号 + 密码"));
+  const started = await method.authorize({ username: "actdly63ba", password: "bad" });
+  const out = await started.callback();
+  assert.equal(out.type, "failed");
+  assert.match(out.error, /1014/);
+});
+
 test("从本机客户端导入：读 config.json → 滑一次 session → 换活动 API Key", async () => {
   process.env.SCNET_CLIENT_DIR = fileURLToPath(new URL("./fixtures/client", import.meta.url));
   const plugin = await ScnetProxyPlugin({}, { fetch: route(baseRoutes) });

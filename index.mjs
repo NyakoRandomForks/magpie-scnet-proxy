@@ -158,13 +158,23 @@ export const ScnetProxyPlugin = async ({ client } = {}, options = {}) => {
             const username = String(inputs?.username ?? "").trim();
             const password = String(inputs?.password ?? "");
             if (!username || !password) return { type: "failed", error: "账号和密码都要填" };
-            try {
-              const { session, uid, passwordCipher } = await loginByPasswordAccount(username, password, fetchImpl);
-              // 存 RSA 密文而不是明文：和客户端「记住密码」等价，续期时直接复用
-              return await finishLogin(session, uid, { username, passwordCipher }, username);
-            } catch (e) {
-              return { type: "failed", error: String(e?.message ?? e) };
-            }
+            // magpie 的 oauth 方法要求 authorize 立刻返回 { url, method, callback }，
+            // 登录本身放到 callback 里；直接把 success 当 authorize 结果会被宿主判成
+            // "gave nothing to finish it with"。
+            return {
+              url: "",
+              method: "auto",
+              instructions: `正在用 ${username} 登录超算互联网…`,
+              async callback() {
+                try {
+                  const { session, uid, passwordCipher } = await loginByPasswordAccount(username, password, fetchImpl);
+                  // 存 RSA 密文而不是明文：和客户端「记住密码」等价，续期时直接复用
+                  return await finishLogin(session, uid, { username, passwordCipher }, username);
+                } catch (e) {
+                  return { type: "failed", error: String(e?.message ?? e) };
+                }
+              },
+            };
           },
         },
         {

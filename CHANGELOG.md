@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5 — 2026-12-31
+
+- 修复账号密码登录在 magpie 报 `scnet-proxy's sign-in gave nothing to finish it with`：
+  oauth 方法的 `authorize` 必须立刻返回 `{ url, method, callback }`，登录改在 `callback()` 里完成并返回结果；
+  失败原因从 `callback()` 返回 `{ type: "failed", error }`。补对应单测。
+
 ## 0.4.4 — 2026-12-31
 
 - 修复额度卡片误报「账号下没有生效中的免费额度」：额度接口返回分页结构 `data.records`，
