@@ -26,7 +26,9 @@ const baseRoutes = {
     json({
       code: "0",
       data: {
-        list: [
+        total: 2,
+        pages: 1,
+        records: [
           { resourceId: "GLM-5.4", purchaseCount: 100000000, balance: 50000000, expireTime: "2027-01-07", status: "enable" },
           { resourceId: "SCNet-Max", purchaseCount: 30000000, balance: 30000000, expireTime: "2026-12-15", status: "enable" },
         ],
@@ -54,6 +56,44 @@ test("usage：合计条在最前，used 是百分比，resetsAt 是 ISO", async 
   assert.equal(u.windows[0].used, 38.46);
   assert.match(u.windows[0].resetsAt, /^2026-12-15T/);
   assert.match(u.balance, /可用 8000 万 \/ 1\.3 亿/);
+});
+
+test("usage：兼容旧字段 data.list，且只统计 status=enable 的记录", async () => {
+  const handlers = {
+    ...baseRoutes,
+    "/charge/account/llmapi/resource/list/statistics": () =>
+      json({
+        code: "0",
+        data: {
+          list: [
+            { resourceId: "GLM-5.4", purchaseCount: 100000000, balance: 50000000, expireTime: "2027-01-07", status: "enable" },
+            { resourceId: "SCNet-Max", purchaseCount: 30000000, balance: 30000000, expireTime: "2026-12-15", status: "enable" },
+          ],
+        },
+      }),
+  };
+  const plugin = await ScnetProxyPlugin({}, { fetch: route(handlers) });
+  const u = await plugin.auth.usage(async () => sessionAuth());
+  assert.equal(u.windows[0].limit, 130000000);
+  assert.equal(u.windows[0].amount, 80000000);
+
+  const disabledHandlers = {
+    ...baseRoutes,
+    "/charge/account/llmapi/resource/list/statistics": () =>
+      json({
+        code: "0",
+        data: {
+          records: [
+            { resourceId: "GLM-5.4", purchaseCount: 100000000, balance: 50000000, expireTime: "2027-01-07", status: "enable" },
+            { resourceId: "SCNet-Max", purchaseCount: 30000000, balance: 30000000, expireTime: "2026-12-15", status: "disable" },
+          ],
+        },
+      }),
+  };
+  const plugin2 = await ScnetProxyPlugin({}, { fetch: route(disabledHandlers) });
+  const u2 = await plugin2.auth.usage(async () => sessionAuth());
+  assert.equal(u2.windows.length, 2);
+  assert.equal(u2.windows[0].limit, 100000000);
 });
 
 test("usage：额度接口 401 时先续期再重试，并把新 session 写回账号", async () => {

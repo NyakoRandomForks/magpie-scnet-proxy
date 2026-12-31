@@ -59,7 +59,9 @@ export async function accountIdOf(session, fetchImpl = globalThis.fetch) {
 export async function readUsage(session, user = "", fetchImpl = globalThis.fetch) {
   const accountId = await accountIdOf(session, fetchImpl);
   const data = await acx(session, ACX_PATH.creditList, { accountId }, "POST", fetchImpl);
-  const rows = (Array.isArray(data?.list) ? data.list : []).filter((r) => String(r?.status ?? "") === "enable");
+  // 上游是分页结构（data.records），旧版本/部分账号返回 data.list，两种都兼容
+  const raw = Array.isArray(data?.records) ? data.records : Array.isArray(data?.list) ? data.list : [];
+  const rows = raw.filter((r) => String(r?.status ?? "") === "enable");
   const byModel = new Map();
   for (const row of rows) {
     const total = Number(row?.purchaseCount ?? 0);
